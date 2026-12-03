@@ -94,6 +94,13 @@ svg .g{stroke:var(--line)}svg .t{fill:var(--muted);font:11px Overpass,sans-serif
 .note{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .err{color:var(--dn);font-weight:600;overflow-wrap:anywhere}
 a{color:inherit}
+.pf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin:10px 0}
+.kv div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:4px 0;font-size:14px}
+.pbar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:10px 0 6px;background:var(--line)}
+.pbar span{display:block;height:100%}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px}
+@media(max-width:600px){.pf{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pf label:last-child{grid-column:1/-1}}
 @media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.f-main{height:280px}.af{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.af button{grid-column:1/-1}}
 @media(prefers-reduced-motion:reduce){.dot.live{animation:none}.big{transition:none}}
@@ -136,6 +143,7 @@ a{color:inherit}
           <label><input type="checkbox" data-o="e9"><span class="sw" style="background:var(--blue)"></span>أسي 9</label>
           <label><input type="checkbox" data-o="s20"><span class="sw" style="background:var(--brown)"></span>متوسط 20</label>
           <label><input type="checkbox" data-o="bb"><span class="sw" style="background:var(--sea2)"></span>بولنجر</label>
+          <label><input type="checkbox" data-o="pl"><span class="sw" style="background:var(--ink)"></span>الخطة</label>
         </div>
         <div class="read" id="read"></div>
         <div class="chart">
@@ -153,6 +161,21 @@ a{color:inherit}
         <p class="verdict" id="verdict"></p>
         <ul class="sig" id="sig"></ul>
       </section>
+      <section class="card" id="plan">
+        <h2>خطة الصفقة <span class="muted small" style="font-weight:600">اختراق نطاق الافتتاح</span></h2>
+        <div id="pEntry"></div>
+        <div class="pf">
+          <label class="lab">الميزانية $<input id="plB" type="number" min="1" step="100" inputmode="decimal"></label>
+          <label class="lab">أقصى خسارة للصفقة $<input id="plL" type="number" min="1" step="5" inputmode="decimal"></label>
+          <label class="lab">الهدف<select id="plR"><option value="1">1× المخاطرة</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+        </div>
+        <div id="pPlan"></div>
+        <ul class="sig" id="pChk"></ul>
+        <h2 style="margin-top:14px">آلة الزمن</h2>
+        <p class="note">تعيد بقية الجلسة 10,000 مرة من شموع السهم نفسه في آخر 60 جلسة، وتطبق نفس القاعدة على كل جلسة سابقة فعلية. محاكاة من الماضي، مو توقع.</p>
+        <button class="pri" id="tmGo" type="button" style="width:100%">شغّل آلة الزمن</button>
+        <div id="tmOut"></div>
+      </section>
       <section class="card">
         <h2>التنبيهات</h2>
         <div class="af">
@@ -161,6 +184,7 @@ a{color:inherit}
             <option value="rsiHi">RSI يطلع فوق 70</option><option value="rsiLo">RSI ينزل تحت 30</option>
             <option value="macdUp">تقاطع MACD صاعد</option><option value="macdDn">تقاطع MACD هابط</option>
             <option value="vwUp">السعر يقطع VWAP للأعلى</option><option value="vwDn">السعر يقطع VWAP للأسفل</option>
+            <option value="orb">اختراق نطاق الافتتاح (شمعة 5د تغلق فوقه)</option>
           </select></label>
           <label class="lab" id="aValL">السعر $<input id="aVal" type="number" step="0.01" inputmode="decimal"></label>
           <button class="pri" id="aAdd" type="button">أضف</button>
@@ -197,7 +221,7 @@ const st={get(k,d){try{const v=localStorage.getItem('sl2_'+k);return v==null?d:J
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cleanSym=s=>String(s||'').trim().toUpperCase().replace(/[^A-Z0-9.\-]/g,'').slice(0,10);
 let K=st.get('keys',{fh:'',td:''}),W=st.get('watch',['AAPL','NVDA','TSLA','MSFT','AMZN']),cur=st.get('cur',null)||W[0];
-let tf=st.get('tf',1),zoom=st.get('zoom',120);const ov=st.get('ov',{vw:1,e9:1,s20:0,bb:1});
+let tf=st.get('tf',1),zoom=st.get('zoom',120);const ov=Object.assign({vw:1,e9:1,s20:0,bb:1,pl:1},st.get('ov',{}));
 let alerts=st.get('alerts',[]);const S={};let ws=null,wsTry=0,wsTimer=null,swReg=null,hover=null,dirty=false,lastDraw=0;
 const sd=s=>S[s]||(S[s]={m1:[],q:null,p:null,pt:0,seeded:false,seeding:false,hist:''});
 
@@ -245,13 +269,14 @@ function plot(svg,o){const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return
 
 let V=null;
 function draw(){dirty=false;lastDraw=Date.now();const d=sd(cur);const C=agg(d.m1,tf);
-  priceCard();
+  priceCard();planCard();
   const emp=$('#cEmpty');
   if(C.length<2){for(const id of['#cMain','#cRsi','#cMacd'])$(id).innerHTML='';emp.hidden=false;
     emp.textContent=!K.fh?'أضف مفتاح Finnhub من الإعدادات.':d.seeding?'جاري تحميل الشموع…':session()[1]==2?'ننتظر أول صفقات… الشموع تتكون مع كل دقيقة.':'السوق مغلق الحين. أضف مفتاح Twelve Data لعرض شموع آخر جلسة.';
     $('#read').textContent='';$('#sig').innerHTML='';$('#verdict').textContent='';V=null;return}
   emp.hidden=true;const I=calc(C);V={C,I};const b=C.length-1,a=zoom?Math.max(0,b-(zoom/(tf==1?1:tf==5?2:3)|0)+1):0;
   const L=[];if(ov.vw)L.push({d:I.vw,c:'var(--mag)',w:1.8});if(ov.e9)L.push({d:I.e9,c:'var(--blue)'});if(ov.s20)L.push({d:I.s20,c:'var(--brown)',w:1.8});
+  if(ov.pl&&curPlan&&C.length){const P=curPlan,h=(v,c)=>L.push({d:C.map(()=>v),c,w:1.2,dash:'5 4'});h(P.e,'var(--ink)');h(P.stop,'var(--dn)');h(P.target,'var(--up)')}
   const now=d.p??C[b].c,ref=d.q&&d.q.pc?d.q.pc:C[0].o;
   plot($('#cMain'),{C,a,b,candles:1,lines:L,band:ov.bb?{u:I.bb.u,d:I.bb.d}:null,x:1,now,nowUp:now>=ref});
   plot($('#cRsi'),{C,a,b,lines:[{d:I.rsi,c:'var(--ink)'}],fix:[0,100],yt:[30,70],zone:[30,70]});
@@ -277,7 +302,7 @@ function strip(){$('#strip').innerHTML=W.map(s=>{const d=sd(s),p=d.p??(d.q&&d.q.
   return `<button type="button" class="chip${s==cur?' on':''}" data-s="${esc(s)}"><b>${esc(s)}</b><span class="p num">${f2(p)}</span><span class="c num ${ch>=0?'pos':'neg'}">${pct(ch)}</span></button>`}).join('')+`<button type="button" class="chip add" id="sAddChip" aria-label="أضف سهم">+</button>`;
   for(const b of document.querySelectorAll('#strip .chip[data-s]'))b.onclick=()=>pick(b.dataset.s);$('#sAddChip').onclick=()=>{openSheet();setTimeout(()=>$('#wIn').focus(),50)}}
 let stripT=null;const stripSoon=()=>{if(!stripT)stripT=setTimeout(()=>{stripT=null;strip()},700)};
-function pick(s){cur=s;st.set('cur',s);lastShown=null;hover=null;strip();seed(s);draw();$('#aVal').value=''}
+function pick(s){cur=s;tmRes=null;$('#tmOut').innerHTML='';st.set('cur',s);lastShown=null;hover=null;strip();seed(s);draw();$('#aVal').value=''}
 
 /* ---------- signals ---------- */
 function signals(C,I,now){const n=C.length-1,o=[];let sc=0;const add=(k,v,t,tone,r)=>{o.push({k,v,t,tone,r});sc+=tone=='up'?1:tone=='dn'?-1:0};
@@ -320,11 +345,110 @@ async function runTd(){if(tdBusy||!tdQ.length)return;tdBusy=true;const wait=Math
   catch(e){d.hist='تعذّر تحميل التاريخ من Twelve Data. تأكد من الاتصال.';setTimeout(()=>seed(s),30000)}
   d.seeding=false;tdBusy=false;if(s==cur)schedule();checkInd(s,1);runTd()}
 
+/* ---------- trade plan: the Day Trader method (entry, exit, size, risk, time machine) ----------
+   Method from github.com/Jakeschincariol/day-trader-skill (MIT): opening range = first 15 min;
+   entry = first COMPLETED 5-min bar that closes above the range high; stop = range midpoint;
+   target = R x risk; flat by 15:55 ET. Time machine: bootstrap of the stock's own 5-min bars. */
+const PL=Object.assign({budget:5000,maxLoss:50,r:1},st.get('plan',{}));
+const OPEN=570,SB=78,OR_N=3,LAST=76,WIN_A=585,WIN_B=930; // 9:30, 78 bars, 15-min range, last bar closes 15:55, entries 9:45-15:30
+const r2=v=>Math.round(v*100)/100,floorC=v=>Math.floor(Math.round(v*1e4)/100)/100;
+const clk=m=>{const h=Math.floor(m/60),mm=m%60;return `${h>12?h-12:h}:${String(mm).padStart(2,'0')}${h>=12?'م':'ص'}`};
+const usd=v=>'$'+(v==null||!isFinite(v)?'—':v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}));
+function sessBars(m1){const C=agg(m1,5);let day=null;
+  for(let i=C.length-1;i>=0;i--){const n=ny(C[i].t);if(n.m>=OPEN&&n.m<960){day=n.day;break}}
+  if(!day)return null;const B=[];for(const c of C){const n=ny(c.t);if(n.day===day&&n.m>=OPEN&&n.m<960)B[(n.m-OPEN)/5|0]=c}return{day,B}}
+function orbState(s){const d=sd(s),x=sessBars(d.m1);if(!x)return{st:'none'};
+  const{day,B}=x,N=ny(Date.now()),live=day===N.day&&N.m<960,done=live?Math.floor((N.m-OPEN)/5):SB; // bars < done are complete
+  const o={day,live,B};
+  if(live&&done<OR_N){o.st='building';return o}
+  for(let i=0;i<OR_N;i++)if(!B[i]){o.st='gap';return o}
+  o.oh=Math.max(...B.slice(0,OR_N).map(b=>b.h));o.ol=Math.min(...B.slice(0,OR_N).map(b=>b.l));
+  for(let i=OR_N;i<Math.min(done,SB);i++)if(B[i]&&B[i].c>o.oh){o.st='hit';o.k=i;o.e=r2(B[i].c);o.at=OPEN+5*(i+1);return o}
+  if(live&&done<=LAST){o.st='wait';o.k=Math.max(OR_N,Math.min(done,LAST-1));o.e=r2(o.oh);o.at=OPEN+5*(o.k+1);return o}
+  o.st='none';return o}
+function mkPlan(o){if(o.e==null)return null;const stop=floorC((o.oh+o.ol)/2),risk=r2(o.e-stop);if(!(risk>0))return null;
+  const target=r2(o.e+PL.r*risk),capUsd=PL.budget*.75,byLoss=Math.floor(PL.maxLoss/risk+1e-9),byCash=Math.floor(capUsd/o.e),q=Math.max(0,Math.min(byLoss,byCash));
+  return{e:o.e,stop,target,risk,q,cost:q*o.e,loss:q*risk,gain:q*(target-o.e),byCash:byCash<byLoss,k:o.k,at:o.at,day:o.day,hypo:o.st!=='hit'}}
+function planCard(){const o=orbState(cur),P=o.e!=null?mkPlan(o):null,E=$('#pEntry');let h='';
+  const dayTxt=o.day&&!o.live?` <span class="muted small">(آخر جلسة ${o.day})</span>`:'';
+  if(o.st==='building')h=`<p><span class="tag t-ne">يتكون النطاق</span> أول 15 دقيقة من الجلسة (9:30–9:45ص بتوقيت نيويورك) ما خلصت.</p>`;
+  else if(o.st==='gap'||(o.st==='none'&&o.oh==null))h=`<p class="muted">${!K.fh?'أضف مفتاح Finnhub أولاً.':!K.td?'خطة الصفقة تحتاج شموع الجلسة من أولها: أضف مفتاح Twelve Data، أو افتح التطبيق قبل 9:30ص بتوقيت نيويورك (5:30م السعودية).':'ما فيه شموع كافية من بداية الجلسة.'}</p>`;
+  else{const rng=`<div class="kv"><div><span>قمة النطاق</span><b class="num">${f2(o.oh)}</b></div><div><span>قاع النطاق</span><b class="num">${f2(o.ol)}</b></div></div>`;
+    if(o.st==='hit')h=`<p><span class="tag t-up">تحقق الدخول</span>${dayTxt} أول شمعة 5 دقائق أغلقت فوق النطاق: الساعة <b class="num">${clk(o.at)}</b> بسعر <b class="num">${f2(o.e)}</b> (نيويورك).</p>`;
+    else if(o.st==='wait'){const p=sd(cur).p,gap=p?o.oh/p-1:null;h=`<p><span class="tag t-ne">ينتظر</span> ما أغلقت شمعة فوق القمة للحين${gap!=null?`، السعر ${gap>0?'تحتها بـ':'فوقها بـ'} <b class="num">${(Math.abs(gap)*100).toFixed(2)}%</b> (الشمعة لازم تغلق)`:''}. الأرقام تحت افتراضية على دخول عند القمة.</p>`}
+    else h=`<p><span class="tag t-ne">ما تحقق</span>${dayTxt} ما أغلقت أي شمعة فوق نطاق الافتتاح في هذي الجلسة.</p>`;
+    h+=rng}
+  E.innerHTML=h;
+  if(!P){$('#pPlan').innerHTML='';$('#pChk').innerHTML='';$('#tmGo').disabled=true;curPlan=null;return}
+  $('#tmGo').disabled=false;curPlan=P;
+  $('#pPlan').innerHTML=`<div class="kv">
+    <div><span>الدخول</span><b class="num">${f2(P.e)}</b></div><div><span>وقف الخسارة</span><b class="num neg">${f2(P.stop)}</b></div>
+    <div><span>الهدف</span><b class="num pos">${f2(P.target)}</b></div><div><span>المخاطرة/سهم</span><b class="num">${f2(P.risk)}</b></div>
+    <div><span>عدد الأسهم</span><b class="num">${P.q}</b></div><div><span>التكلفة</span><b class="num">${usd(P.cost)}</b></div>
+    <div><span>خسارة عند الوقف</span><b class="num neg">${usd(P.loss)}</b></div><div><span>ربح عند الهدف</span><b class="num pos">${usd(P.gain)}</b></div></div>
+    <p class="note">الوقف = منتصف نطاق الافتتاح. اخرج قبل 3:55م بتوقيت نيويورك (11:55م السعودية) مهما صار. الوقف خطة مو ضمان: الفجوات تقدر تعدّيه.${P.byCash?' العدد محدود بـ 75% من الميزانية.':''}</p>`;
+  const C=[],chk=(ok,k,r)=>C.push({ok,k,r});
+  chk(P.q>=1,'الحجم',P.q>=1?`${P.q} سهم ضمن حدودك.`:'المخاطرة للسهم الواحد أكبر من أقصى خسارة حددتها، أو الميزانية ما تكفي سهم واحد.');
+  chk(P.loss<=PL.maxLoss+1e-9,'الخسارة القصوى',`${usd(P.loss)} من حد ${usd(PL.maxLoss)}.`);
+  chk((P.target-P.e)/P.risk>=1-1e-9,'العائد مقابل المخاطرة',`${((P.target-P.e)/P.risk).toFixed(2)} (الحد الأدنى 1).`);
+  chk(P.at>=WIN_A&&P.at<=WIN_B,'نافذة الدخول',`الدخول ${clk(P.at)}؛ المسموح من 9:45ص إلى 3:30م (نيويورك).`);
+  chk(P.risk/P.e>=.0005,'مسافة الوقف',P.risk/P.e>=.0005?`${(P.risk/P.e*100).toFixed(2)}% من السعر.`:'الوقف قريب جداً، داخل ضجيج الفرق بين العرض والطلب.');
+  const pass=C.every(c=>c.ok);
+  $('#pChk').innerHTML=`<li><span class="k">فحص المخاطر</span><span class="tag ${pass?'t-up':'t-dn'}">${pass?'مقبولة':'مرفوضة'}</span><span class="r">${P.hypo?'خطة افتراضية لين يتأكد الاختراق. ':''}الحدود اليومية (عدد الصفقات وخسارة اليوم) ما تنحسب هنا، تابعها بنفسك.</span></li>`+
+    C.map(c=>`<li><span class="k">${c.k}</span><span class="tag ${c.ok?'t-up':'t-dn'}">${c.ok?'تمام':'مرفوض'}</span><span class="r">${c.r}</span></li>`).join('');
+  const key=tmKey(P);if(tmRes&&tmRes.key!==key&&$('#tmOut').dataset.k!==key){$('#tmOut').dataset.k=key;$('#tmOut').insertAdjacentHTML('afterbegin','<p class="note err">الخطة تغيّرت بعد آخر تشغيل. شغّلها من جديد.</p>')}}
+let curPlan=null,tmRes=null;
+const tmKey=P=>[cur,P.day,P.e,P.stop,P.target,P.k].join('|');
+for(const[id,k]of[['#plB','budget'],['#plL','maxLoss'],['#plR','r']]){const el=$(id);el.value=PL[k];el.onchange=()=>{const v=parseFloat(el.value);if(v>0){PL[k]=v;st.set('plan',PL)}else el.value=PL[k];draw()}}
+function rng32(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+async function bars5(s){const d=sd(s);if(d.h5&&Date.now()-d.h5.t<30*60000)return d.h5.days;
+  const r=await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(s)}&interval=5min&outputsize=5000&timezone=America/New_York&apikey=${encodeURIComponent(K.td)}`);const j=await r.json();
+  if(j.status=='error'||!Array.isArray(j.values))throw new Error(j.code==429?'وصلت حد طلبات Twelve Data، جرّب بعد دقيقة.':String(j.message||'ما في بيانات').slice(0,120));
+  const days={};for(const v of j.values){const dt=v.datetime,day=dt.slice(0,10),m=+dt.slice(11,13)*60+ +dt.slice(14,16);if(m<OPEN||m>=960||(m-OPEN)%5)continue;
+    (days[day]||(days[day]=[]))[(m-OPEN)/5]={o:+v.open,h:+v.high,l:+v.low,c:+v.close}}
+  d.h5={t:Date.now(),days};return days}
+function timeMachine(days,P,N=10000,seed=19,win=2){
+  const S=Object.keys(days).sort().filter(d=>d<P.day).map(d=>days[d]).filter(D=>D.length===SB&&D.every(Boolean)).slice(-60);
+  const pool=Array.from({length:SB},()=>[]);for(const D of S)for(let i=1;i<SB;i++){const pc=D[i-1].c;pool[i].push([D[i].h/pc,D[i].l/pc,D[i].c/pc])}
+  const R=rng32(seed),Rt=(P.target-P.e)/P.risk,cnt={target:0,stop:0,close:0},closes=[];let sumR=0,green=0;
+  if(S.length>=20)for(let n=0;n<N;n++){let p=P.e,oc=null;
+    for(let i=P.k+1;i<=LAST;i++){const j=Math.min(SB-1,Math.max(1,i+Math.floor(R()*(2*win+1))-win)),pl=pool[j],x=pl[Math.floor(R()*pl.length)];
+      if(!oc){if(p*x[1]<=P.stop)oc='stop';else if(p*x[0]>=P.target)oc='target'}p*=x[2]}
+    oc=oc||'close';cnt[oc]++;closes.push(p);const r=oc=='target'?Rt:oc=='stop'?-1:(p-P.e)/P.risk;sumR+=r;if(r>0)green++}
+  closes.sort((a,b)=>a-b);const q=f=>closes[Math.min(closes.length-1,Math.floor(f*closes.length))];
+  const H={n:S.length,fired:0,target:0,stop:0,close:0,sumR:0};
+  for(const D of S){const oh=Math.max(D[0].h,D[1].h,D[2].h),ol=Math.min(D[0].l,D[1].l,D[2].l);let kk=-1;for(let i=OR_N;i<=LAST;i++)if(D[i].c>oh){kk=i;break}if(kk<0)continue;
+    const e=r2(D[kk].c),s=floorC((oh+ol)/2),rk=e-s;if(!(rk>0))continue;const t=r2(e+PL.r*rk);let oc='close';
+    for(let i=kk+1;i<=LAST;i++){if(D[i].l<=s){oc='stop';break}if(D[i].h>=t){oc='target';break}}
+    H.fired++;H[oc]++;H.sumR+=oc=='target'?(t-e)/rk:oc=='stop'?-1:(D[LAST].c-e)/rk}
+  return{S:S.length,N:S.length>=20?N:0,pt:cnt.target/N,ps:cnt.stop/N,pn:cnt.close/N,pg:green/N,avgR:sumR/N,Rt,p5:q(.05),p50:q(.5),p95:q(.95),H}}
+function tmVerdict(m){const t=m.pt+m.ps;if(t<=0)return'ولا محاكاة وصلت للهدف أو الوقف قبل 3:55م: سعر الإغلاق يحسم الكل.';
+  const share=m.pt/t,even=1/(1+m.Rt),d=share-even,one=Math.abs(m.Rt-1)<.005;
+  const head=Math.abs(d)<.05?(one?'قريبة من رمي العملة':'قريبة من التعادل'):Math.abs(d)<.15?(d>0?'تميل للهدف':'تميل للوقف'):(d>0?'تميل بقوة للهدف':'تميل بقوة للوقف');
+  return one?head:`${head}: عند ${m.Rt.toFixed(2)}R لازم الهدف يجي أول في ${(even*100).toFixed(0)}% من الحالات عشان تتعادل، وجا أول في ${(share*100).toFixed(0)}%.`}
+function tmRender(m,P){const p=v=>(v*100).toFixed(1)+'%';let h='';
+  if(!m.N)h=`<p class="err">لقيت ${m.S} جلسة كاملة بس، تحتاج 20 على الأقل.</p>`;
+  else{h=`<p class="verdict" style="margin-top:12px">${tmVerdict(m)}</p>
+    <div class="pbar" role="img" aria-label="الهدف ${p(m.pt)}، الوقف ${p(m.ps)}، لا هذا ولا ذاك ${p(m.pn)}"><span style="width:${m.pt*100}%;background:var(--up)"></span><span style="width:${m.ps*100}%;background:var(--dn)"></span><span style="width:${m.pn*100}%;background:var(--muted);opacity:.5"></span></div>
+    <div class="leg"><span><span class="sw" style="background:var(--up)"></span> الهدف أول <b class="num">${p(m.pt)}</b></span><span><span class="sw" style="background:var(--dn)"></span> الوقف أول <b class="num">${p(m.ps)}</b></span><span><span class="sw" style="background:var(--muted)"></span> ولا واحد لين 3:55م <b class="num">${p(m.pn)}</b></span></div>
+    <div class="kv"><div><span>متوسط النتيجة</span><b class="num ${m.avgR>=0?'pos':'neg'}">${m.avgR>=0?'+':''}${m.avgR.toFixed(3)}R</b></div><div><span>تقفل رابحة</span><b class="num">${p(m.pg)}</b></div>
+    <div><span>سعر 3:55م (الوسيط)</span><b class="num">${f2(m.p50)}</b></div><div><span>النطاق 5%–95%</span><b class="num">${f2(m.p5)}–${f2(m.p95)}</b></div></div>
+    ${m.pn>.4?`<p class="note">${p(m.pn)} من المحاكاة ما وصلت لا للهدف ولا للوقف، وسعر الخروج 3:55م يحسمها.</p>`:''}`}
+  const H=m.H;h+=`<h2 style="margin-top:12px;font-size:16px">نفس القاعدة على الجلسات الحقيقية</h2>`+(H.fired?`<p class="small">في آخر <b class="num">${H.n}</b> جلسة، الاختراق تحقق <b class="num">${H.fired}</b> مرة: الهدف <b class="num pos">${H.target}</b>، الوقف <b class="num neg">${H.stop}</b>، ولا واحد <b class="num">${H.close}</b>. متوسط النتيجة <b class="num ${H.sumR>=0?'pos':'neg'}">${(H.sumR/H.fired>=0?'+':'')+(H.sumR/H.fired).toFixed(2)}R</b>.</p>`:`<p class="small muted">الاختراق ما تحقق في أي جلسة من آخر ${H.n}.</p>`)+
+    `<p class="note">${P.hypo?'على خطة افتراضية (دخول عند القمة). ':''}بذرة 19 عشان النتيجة تتكرر. أداة تحليل وليست توصية؛ المضاربة اليومية تخسّر أغلب الناس.</p>`;return h}
+$('#tmGo').onclick=async()=>{const P=curPlan,out=$('#tmOut'),b=$('#tmGo');if(!P)return;
+  if(!K.td){out.innerHTML='<p class="err">آلة الزمن تحتاج مفتاح Twelve Data (الإعدادات ⚙︎) عشان تجيب شموع آخر 60 جلسة.</p>';return}
+  b.disabled=true;b.textContent='يحمّل 60 جلسة…';out.innerHTML='';
+  try{const days=await bars5(cur);b.textContent='يعيد الجلسة 10,000 مرة…';await new Promise(r=>setTimeout(r,30));
+    const m=timeMachine(days,P);tmRes={key:tmKey(P)};out.dataset.k=tmRes.key;out.innerHTML=tmRender(m,P)}
+  catch(e){out.innerHTML=`<p class="err">${esc(e.message||'تعذّر التحميل')}</p>`}
+  b.disabled=false;b.textContent='شغّل آلة الزمن'};
+
 /* ---------- alerts ---------- */
-const AL={above:'السعر فوق',below:'السعر تحت',rsiHi:'RSI فوق 70',rsiLo:'RSI تحت 30',macdUp:'تقاطع MACD صاعد',macdDn:'تقاطع MACD هابط',vwUp:'يقطع VWAP للأعلى',vwDn:'يقطع VWAP للأسفل'};
+const AL={above:'السعر فوق',below:'السعر تحت',rsiHi:'RSI فوق 70',rsiLo:'RSI تحت 30',macdUp:'تقاطع MACD صاعد',macdDn:'تقاطع MACD هابط',vwUp:'يقطع VWAP للأعلى',vwDn:'يقطع VWAP للأسفل',orb:'اختراق نطاق الافتتاح'};
 const needVal=t=>t=='above'||t=='below';
 function renderAlerts(){const l=$('#aList');if(!alerts.length){l.innerHTML='<li class="muted">ما فيه تنبيهات. أضف شرط للسهم المعروض.</li>';return}
-  l.innerHTML=alerts.map((a,i)=>`<li class="${a.fired?'fired':''}"><span><b class="num">${esc(a.s)}</b> · ${AL[a.t]}${needVal(a.t)?` <span class="num">${f2(a.v)}</span>`:` <span class="muted">(${a.tf}د)</span>`}${a.fired?` <span class="muted">· تحقق ${hm(a.fired)}</span>`:''}</span><span class="bar">${a.fired?`<button type="button" data-r="${i}" style="min-height:36px">إعادة</button>`:''}<button type="button" class="ghost" data-d="${i}" aria-label="حذف" style="min-height:36px">✕</button></span></li>`).join('');
+  l.innerHTML=alerts.map((a,i)=>`<li class="${a.fired?'fired':''}"><span><b class="num">${esc(a.s)}</b> · ${AL[a.t]}${needVal(a.t)?` <span class="num">${f2(a.v)}</span>`:a.t=='orb'?' <span class="muted">(5د)</span>':` <span class="muted">(${a.tf}د)</span>`}${a.fired?` <span class="muted">· تحقق ${hm(a.fired)}</span>`:''}</span><span class="bar">${a.fired?`<button type="button" data-r="${i}" style="min-height:36px">إعادة</button>`:''}<button type="button" class="ghost" data-d="${i}" aria-label="حذف" style="min-height:36px">✕</button></span></li>`).join('');
   l.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{alerts.splice(+b.dataset.d,1);saveAl()});
   l.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const a=alerts[+b.dataset.r];a.fired=0;a.prev=null;saveAl()})}
 const saveAl=()=>{st.set('alerts',alerts.map(({prev,_I,...a})=>a));renderAlerts()};
@@ -336,8 +460,8 @@ function fire(a,msg){a.fired=Date.now();saveAl();notify(`${a.s} · ${AL[a.t]}`,m
 function checkPrice(s,p){for(const a of alerts){if(a.fired||a.s!=s)continue;if(a.t=='above'&&p>=a.v)fire(a,`السعر ${f2(p)} وصل فوق ${f2(a.v)}`);else if(a.t=='below'&&p<=a.v)fire(a,`السعر ${f2(p)} نزل تحت ${f2(a.v)}`)}}
 const indT={};
 function checkInd(s,force){const list=alerts.filter(a=>!a.fired&&a.s==s&&!needVal(a.t));if(!list.length)return;if(!force&&Date.now()-(indT[s]||0)<3000)return;indT[s]=Date.now();
-  const d=S[s];if(!d)return;const cache={};
-  for(const a of list){const C=cache[a.tf]||(cache[a.tf]=agg(d.m1,a.tf));if(C.length<35)continue;const I=calc(C),n=C.length-1,p=d.p??C[n].c;
+  const d=S[s];if(!d)return;const cache={};let ob=null;
+  for(const a of list){if(a.t=='orb'){ob=ob||orbState(s);const today=ny(Date.now()).day;if(ob.st=='hit'&&ob.live&&ob.day===today)fire(a,`شمعة ${clk(ob.at)} أغلقت عند ${f2(ob.e)} فوق قمة النطاق ${f2(ob.oh)}`);continue}const C=cache[a.tf]||(cache[a.tf]=agg(d.m1,a.tf));if(C.length<35)continue;const I=calc(C),n=C.length-1,p=d.p??C[n].c;
     const val=a.t.startsWith('rsi')?I.rsi[n]:a.t.startsWith('macd')?I.hist[n]:p-I.vw[n];if(val==null)continue;
     const prev=a.prev;a.prev=val;if(prev==null)continue;
     if(a.t=='rsiHi'&&prev<=70&&val>70)fire(a,`RSI = ${f2(val)}`);else if(a.t=='rsiLo'&&prev>=30&&val<30)fire(a,`RSI = ${f2(val)}`);
